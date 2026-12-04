@@ -10,7 +10,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
-from . import budget
+from . import budget, savings
 from .config import TRAVEL_PROVIDER, get_llm
 from .providers import activities as activity_provider
 from .providers import flights as flight_provider
@@ -145,7 +145,7 @@ def search_hotels(state: TripState) -> dict:
 
 
 def search_activities(state: TripState) -> dict:
-    return {"activities": activity_provider.search_activities(state["prefs"])}
+    return {"activities": activity_provider.search_activities(state["prefs"], TRAVEL_PROVIDER)}
 
 
 # ---------------------------------------------------------------- select + plan
@@ -169,6 +169,8 @@ def select(state: TripState) -> dict:
                                   old=f"{via['from']} → {via['to']}",
                                   new=f"{via['new_from']} → {via['new_to']}")] if via else []
     selection["warning_texts"] = budget.warning_texts(selection, language)
+    # Budget se upar ho to bachat ke tareeke (plain Python hisaab, LLM nahi)
+    selection["savings"] = savings.savings_options(state["prefs"], selection, state["hotels"])
     return {"selection": selection, "status": "selected"}
 
 
@@ -210,6 +212,9 @@ def planner(state: TripState) -> dict:
     sel = state["selection"]
     feedback = state.get("feedback") or []
     language = LANGUAGE_FOR_LLM.get(lang(state), LANGUAGE_FOR_LLM["english"])
+    # LLM ko sirf kaam ki baatein (photo ke lambe links nahi), taaki prompt chhota rahe
+    places = [{k: p[k] for k in ("name", "description", "rating", "price", "match") if p.get(k)}
+              for p in state.get("activities") or []]
     human = (
         f"Preferences: {state['prefs']}\n\n"
         f"Chosen outbound flight: {sel['outbound']}\n"
@@ -217,8 +222,9 @@ def planner(state: TripState) -> dict:
         f"Hotel: {sel['hotel']}\n"
         f"Budget breakdown: {sel['costs']}\n"
         f"Route note (plan the train/road part if present): {sel.get('route_notes') or 'none'}\n\n"
-        f"Suggested activities (match=True means it matches the user's interests): "
-        f"{state.get('activities') or 'No list available, suggest popular places yourself.'}\n\n"
+        f"Famous places at the destination (match=True means it matches the user's interests). "
+        f"Build the days around these real places: "
+        f"{places or 'No list available, suggest popular places yourself.'}\n\n"
         f"Changes requested by the user: {feedback if feedback else 'none'}"
     )
     response = get_llm().invoke([SystemMessage(PLANNER_SYSTEM.format(language=language)), HumanMessage(human)])
@@ -252,6 +258,7 @@ def review(state: TripState) -> Command[Literal["book", "cancelled", "intake"]]:
         "summary": budget.format_summary(state["selection"], language),   # CLI ke liye text
         "selection": state["selection"],                                    # UI cards ke liye data
         "prefs": state["prefs"],                                            # UI mein preference chips
+        "places": state.get("activities") or [],                            # UI mein famous places cards
         "itinerary": state["itinerary"],
         "message": t("review_prompt", language),
         "language": language,

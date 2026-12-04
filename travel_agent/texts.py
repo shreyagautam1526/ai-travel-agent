@@ -33,6 +33,8 @@ TEXTS = {
         "no_hotel_fit": "No hotel fits your budget, so I picked the cheapest option.",
         "over_budget": "The estimated total ₹{total:,} is ₹{over:,} more than your budget of ₹{budget:,}. "
                        "Consider changing the dates, hotel type or budget.",
+        "flights_over_budget": "Flights alone cost ₹{flights:,}, which is more than your whole budget of "
+                               "₹{budget:,}. A train or bus, or a bigger budget, will be needed.",
         "flight_fallback": "Live flight data wasn't available ({reason}), so sample flights are shown.",
         "hotel_fallback": "Live hotel data wasn't available ({reason}), so sample hotels are shown.",
         "live_data": "Prices are live from Google Flights and Google Hotels. Booking is simulated.",
@@ -84,6 +86,8 @@ TEXTS = {
         "no_hotel_fit": "Budget mein koi hotel fit nahi hua, isliye sabse sasta option liya hai.",
         "over_budget": "Estimated total ₹{total:,} aapke budget ₹{budget:,} se ₹{over:,} zyada hai. "
                        "Dates, hotel type ya budget badalne ka sochiye.",
+        "flights_over_budget": "Sirf flights hi ₹{flights:,} ki hain, jo aapke poore budget ₹{budget:,} se "
+                               "zyada hai. Train/bus lena hoga ya budget badhana hoga.",
         "flight_fallback": "Asli flight data nahi mila ({reason}), isliye sample flights dikh rahi hain.",
         "hotel_fallback": "Asli hotel data nahi mila ({reason}), isliye sample hotels dikh rahe hain.",
         "live_data": "Prices Google Flights aur Google Hotels se (live). Booking simulated hai.",

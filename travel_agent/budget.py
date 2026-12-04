@@ -38,8 +38,19 @@ def select_options(prefs: dict, flights: dict, hotels: list[dict]) -> dict:
         raise ValueError("no_flights")
     out_f, ret_f = _pick_flight(flights["outbound"]), _pick_flight(flights["return"])
     flight_cost = (out_f["price_per_person"] + ret_f["price_per_person"]) * travelers
+    if flight_cost > budget:
+        warnings.append({"code": "flights_over_budget", "flights": flight_cost, "budget": budget})
 
-    daily_cost = DAILY_SPEND.get(tier or "mid") * travelers * (nights + 1)
+    days = nights + 1                       # pehla aur aakhri din dono gine jaate hain
+    # Rozana ka kharcha: hotel type ke hisaab se. Type na bataya ho to "mid", lekin budget tight ho
+    # (flights + mid kharcha + sabse sasta hotel bhi budget se upar) to "budget" rate.
+    daily_tier = tier
+    if not daily_tier:
+        cheapest_stay = min(h["price_per_night"] for h in hotels) * nights * rooms if hotels else 0
+        mid_total = flight_cost + DAILY_SPEND["mid"] * travelers * days + cheapest_stay
+        daily_tier = "mid" if mid_total <= budget else "budget"
+    daily_rate = DAILY_SPEND[daily_tier]
+    daily_cost = daily_rate * travelers * days
 
     candidates = [h for h in hotels if h["tier"] == tier] if tier else hotels
     candidates = candidates or hotels
@@ -76,6 +87,7 @@ def select_options(prefs: dict, flights: dict, hotels: list[dict]) -> dict:
             "total": total,
             "budget": budget,
         },
+        "daily": {"rate": daily_rate, "travelers": travelers, "days": days, "tier": daily_tier},
         "warnings": warnings,
     }
 
@@ -115,8 +127,8 @@ def format_summary(sel: dict, language=None) -> str:
     ]
     for w in warning_texts(sel, language):
         lines.append(f"\n⚠️ {w}")
-        for n in sel.get("route_notes", []) + sel.get("data_notes", []):
-            lines.append(f"\nℹ️ {n}")
+    for n in sel.get("route_notes", []) + sel.get("data_notes", []):
+        lines.append(f"\nℹ️ {n}")
     if sel.get("live_data"):
         lines.append(f"\n✅ {L('live_data')}")
     return "\n".join(lines)

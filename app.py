@@ -32,7 +32,7 @@ UI = {
         "website": "Hotel website", "reviews": "reviews",
         "total": "Estimated total", "your_budget": "Your budget", "left": "Left over", "over": "Over budget",
         "used": "{pct}% of your budget",
-        "chart": ["Flights", "Hotel", "Food, transport, tickets"],
+        "chart": ["Flights", "Hotel", "Food & local"],
         "live": "Prices are live from Google Flights and Google Hotels. Booking is simulated.",
         "booked": "🎉 Booking confirmed! (simulated: no real ticket or hotel booking was made)",
         "approve": "✅ Approve & Book", "cancel": "❌ Cancel",
@@ -65,6 +65,21 @@ UI = {
         "cal_help": "To add every day at once: open Google Calendar → Settings → Import & export → "
                     "import this file.",
         "cal_day": "📅 Add this day to Google Calendar",
+        # famous places + rozana kharcha
+        "places": "📍 Famous places to visit",
+        "places_source": "From Google · ❤️ = matches your interests",
+        "daily_calc": "Food, local transport & tickets: ₹{rate:,} × {travelers} people × {days} days (estimate)",
+        # budget mein kaise laayein
+        "save_title": "💡 How to bring this closer to your budget",
+        "save_budget_style": "**Budget hotel + budget daily spend** · save about ₹{save:,} → total ₹{new_total:,}",
+        "save_fewer_days": "**One night shorter** (return on {date}) · save about ₹{save:,} → total ₹{new_total:,}",
+        "save_ground": "**Train or bus instead of flights** (~{km:,} km) · roughly ₹{low:,}–₹{high:,} per person "
+                       "one way · save up to ₹{save:,} → total about ₹{new_total:,}",
+        "save_ground_note": "Train/bus fares are only an estimate from the distance. Check real fares and seats:",
+        "save_apply": "Apply",
+        "save_applied": "💡 Apply saving: {what}",
+        "save_names": {"budget_style": "budget hotel + budget daily spend", "fewer_days": "one night shorter"},
+        "save_still_over": "Even with these, the trip may stay above budget. A bigger budget may be needed.",
         # demo limit
         "limit": "🙏 This free demo allows {n} agent steps per visit to keep API costs low. "
                  "To try more, run it on your own computer: "
@@ -82,7 +97,7 @@ UI = {
         "website": "Hotel website", "reviews": "reviews",
         "total": "Estimated total", "your_budget": "Aapka budget", "left": "Bachat", "over": "Budget se zyada",
         "used": "Budget ka {pct}% use hoga",
-        "chart": ["Flights", "Hotel", "Khaana, transport, tickets"],
+        "chart": ["Flights", "Hotel", "Khaana & local"],
         "live": "Prices Google Flights aur Google Hotels se (live). Booking simulated hai.",
         "booked": "🎉 Booking confirmed! (simulated: asli ticket ya hotel booking nahi hui hai)",
         "approve": "✅ Approve & Book", "cancel": "❌ Cancel",
@@ -113,6 +128,19 @@ UI = {
         "cal_help": "Saare din ek saath add karne ke liye: Google Calendar → Settings → Import & export → "
                     "yeh file import karo.",
         "cal_day": "📅 Yeh din Google Calendar mein add karo",
+        "places": "📍 Ghoomne ki famous jagahein",
+        "places_source": "Google se · ❤️ = aapki pasand se match",
+        "daily_calc": "Khaana, local transport aur tickets: ₹{rate:,} × {travelers} log × {days} din (andaza)",
+        "save_title": "💡 Budget ke kareeb kaise laayein",
+        "save_budget_style": "**Budget hotel + kam rozana kharcha** · lagbhag ₹{save:,} bachenge → total ₹{new_total:,}",
+        "save_fewer_days": "**Ek raat kam** (wapsi {date} ko) · lagbhag ₹{save:,} bachenge → total ₹{new_total:,}",
+        "save_ground": "**Flight ki jagah train ya bus** (~{km:,} km) · lagbhag ₹{low:,}–₹{high:,} per person "
+                       "ek taraf · ₹{save:,} tak bachenge → total lagbhag ₹{new_total:,}",
+        "save_ground_note": "Train/bus ka kiraya sirf doori se andaza hai. Asli kiraya aur seats yahan dekhein:",
+        "save_apply": "Lagao",
+        "save_applied": "💡 Bachat lagao: {what}",
+        "save_names": {"budget_style": "budget hotel + kam rozana kharcha", "fewer_days": "ek raat kam"},
+        "save_still_over": "In sab ke baad bhi trip budget se upar reh sakta hai. Budget badhana pad sakta hai.",
         "limit": "🙏 API ka kharcha kam rakhne ke liye is free demo mein ek visit mein {n} agent steps hi "
                  "ho sakte hain. Aur try karna ho to apne computer par chalao: "
                  "[github.com/shreyagautam1526/ai-travel-agent](https://github.com/shreyagautam1526/ai-travel-agent)",
@@ -226,15 +254,63 @@ def budget_view(sel: dict):
         index=U("chart"),
     )
     st.bar_chart(chart, horizontal=True, height=170)
+    if sel.get("daily"):
+        st.caption(U("daily_calc").format(**sel["daily"]))
 
 
 def notes_view(sel: dict):
     for w in sel.get("warning_texts", []):
         st.warning(w, icon="⚠️")
-        for n in sel.get("route_notes", []) + sel.get("data_notes", []):
-            st.info(n, icon="ℹ️")
+    for n in sel.get("route_notes", []) + sel.get("data_notes", []):
+        st.info(n, icon="ℹ️")
     if sel.get("live_data"):
         st.success(U("live"), icon="✅")
+
+
+def places_view(places: list[dict]):
+    """Famous jagahein: photo, rating, chhota description. Pehle 6 cards, 3 ki line mein."""
+    if not places:
+        return
+    st.markdown(f"#### {U('places')}")
+    if any(p.get("source") == "google" for p in places):
+        st.caption(U("places_source"))
+    cols = st.columns(3)
+    for i, p in enumerate(places[:6]):
+        with cols[i % 3]:
+            with st.container(border=True):
+                if p.get("thumbnail"):
+                    st.image(p["thumbnail"])
+                st.markdown(f"**{p['name']}**" + (" ❤️" if p.get("match") else ""))
+                info = []
+                if p.get("rating"):
+                    info.append(f"⭐ {p['rating']}" + (f" ({p['reviews']:,})" if isinstance(p.get("reviews"), int) else ""))
+                if p.get("price"):
+                    info.append(str(p["price"]))
+                if info:
+                    st.caption(" · ".join(info))
+                if p.get("description"):
+                    st.caption(p["description"][:110])
+                if p.get("link"):
+                    st.markdown(f"[🔗 Google]({p['link']})")
+
+
+def savings_view(sel: dict, active: bool):
+    """Budget se upar ho to bachat ke tareeke. Hotel/din wale ek click mein lagte hain (sirf latest plan par)."""
+    options = sel.get("savings") or []
+    if not options:
+        return
+    with st.container(border=True):
+        st.markdown(f"**{U('save_title')}**")
+        for o in options:
+            text, button = st.columns([5, 1])
+            text.markdown(U(f"save_{o['code']}").format(**o))
+            if o.get("apply") and active and button.button(U("save_apply"), key=f"save_{o['code']}_{ss.thread_id}"):
+                handle({"action": "change", "text": "", "prefs": o["apply"]},
+                       U("save_applied").format(what=U("save_names")[o["code"]]))
+            if o["code"] == "ground":
+                st.caption(U("save_ground_note") + " [IRCTC](https://www.irctc.co.in) · [redBus](https://www.redbus.in)")
+        if sel["costs"]["total"] - sum(o["save"] for o in options) > sel["costs"]["budget"]:
+            st.caption(U("save_still_over"))
 
 
 def itinerary_view(text: str, day_events: dict | None = None):
@@ -270,7 +346,7 @@ def calendar_view(state: dict, events: list[dict]):
     st.caption(U("cal_help"))
 
 
-def show_review(data: dict):
+def show_review(data: dict, active: bool = False):
     sel = data["selection"]
     summary = prefs_summary(data.get("prefs") or {})
     if summary:
@@ -286,6 +362,8 @@ def show_review(data: dict):
     st.markdown(f"#### {U('budget')}")
     budget_view(sel)
     notes_view(sel)
+    savings_view(sel, active)
+    places_view(data.get("places") or [])
     st.markdown(f"#### {U('plan')}")
     itinerary_view(data["itinerary"])
 
@@ -308,7 +386,7 @@ def show_booked(state: dict):
 def show_message(m: dict):
     with st.chat_message(m["role"]):
         if m["kind"] == "review":
-            show_review(m["data"])
+            show_review(m["data"], active=m["data"] is ss.pending)
         elif m["kind"] == "booked":
             show_booked(m["data"])
         else:

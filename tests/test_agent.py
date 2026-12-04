@@ -7,7 +7,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from travel_agent import budget, nodes
-from travel_agent.providers import flights, hotels, serpapi_client
+from travel_agent.providers import activities, flights, hotels, serpapi_client
 from travel_agent.providers.serpapi_client import SerpApiError
 
 REAL_SERPAPI_SEARCH = serpapi_client.search   # tests block karne se pehle asli function save
@@ -76,6 +76,7 @@ def no_real_serpapi(monkeypatch):
     monkeypatch.setattr(serpapi_client, "search", blocked)
     monkeypatch.setattr(flights, "search", blocked)
     monkeypatch.setattr(hotels, "search", blocked)
+    monkeypatch.setattr(activities, "search", blocked)
 
 
 @pytest.fixture
@@ -236,6 +237,13 @@ FAKE_FLIGHTS = {
                       "airline": "Akasa Air", "flight_number": "QP 1331"}]},   # price nahi -> skip
     ],
 }
+FAKE_SIGHTS = {"top_sights": {"sights": [
+    {"title": "Fort Aguada", "description": "17th-century Portuguese fort with a lighthouse",
+     "rating": 4.4, "reviews": 52000, "thumbnail": "https://example.com/fort.jpg", "link": "https://example.com/f"},
+    {"title": "Baga Beach", "description": "Lively beach with water sports and shacks",
+     "rating": 4.3, "reviews": 61000, "price": "Free"},
+    {"description": "naam nahi -> skip"},
+]}}
 FAKE_HOTELS = {"properties": [
     {"name": "Sea Breeze Resort", "type": "hotel", "extracted_hotel_class": 4, "hotel_class": "4-star hotel",
      "overall_rating": 4.4, "rate_per_night": {"extracted_lowest": 7200}, "link": "https://example.com"},
@@ -299,12 +307,15 @@ def test_full_flow_with_live_data(fake_llm, monkeypatch):
     monkeypatch.setattr(nodes, "TRAVEL_PROVIDER", "serpapi")
     monkeypatch.setattr(flights, "search", lambda params: FAKE_FLIGHTS)
     monkeypatch.setattr(hotels, "search", lambda params: FAKE_HOTELS)
+    monkeypatch.setattr(activities, "search", lambda params: FAKE_SIGHTS)
 
     app, tid = build_graph(), str(uuid.uuid4())
     start_trip(app, tid, "Delhi se Goa")
     r = resume_trip(app, tid, "dates aur budget")
     assert r["payload"]["type"] == "review"
     assert "live" in r["payload"]["summary"]
+    assert [x["name"] for x in r["payload"]["places"]][:2] == ["Baga Beach", "Fort Aguada"]  # beaches pehle
+    assert "Fort Aguada" in FakeLLM.last_human_prompt and "example.com/fort.jpg" not in FakeLLM.last_human_prompt
     r = resume_trip(app, tid, "approve")
     assert r["state"]["status"] == "booked"
     assert "simulated" in r["message"]
@@ -556,9 +567,94 @@ def test_route_note_shown_in_user_language(fake_llm, monkeypatch):
     monkeypatch.setattr(nodes, "TRAVEL_PROVIDER", "serpapi")
     monkeypatch.setattr(flights, "search", _no_flights_from_small_airports)
     monkeypatch.setattr(hotels, "search", lambda params: FAKE_HOTELS)
+    monkeypatch.setattr(activities, "search", lambda params: FAKE_SIGHTS)
     r = start_trip(build_graph(), str(uuid.uuid4()), "Agra se Himachal jaana hai")
     sel = r["payload"]["selection"]
     assert sel["live_data"] is True                       # asli data mila, bas bade airport se
     assert "AGR → KUU,DHM,SLV" in sel["route_notes"][0] and "DEL → IXC" in sel["route_notes"][0]
     assert "paas ke bade airports" in sel["route_notes"][0]                # Hinglish user
     assert "DEL → IXC" in FakeLLM.last_human_prompt                       # planner train/road part bhi plan kare
+
+
+# ---------------------------------------------------------------- famous places (Google Top Sights)
+def test_parse_top_sights():
+    places = activities._parse_top_sights(FAKE_SIGHTS, {"beaches"})
+    assert [x["name"] for x in places] == ["Fort Aguada", "Baga Beach"]     # bina naam wali skip
+    fort, beach = places
+    assert fort["rating"] == 4.4 and fort["thumbnail"].endswith("fort.jpg") and not fort["match"]
+    assert beach["match"] and beach["price"] == "Free"                       # "beach" -> beaches interest
+
+
+def test_famous_places_from_google(monkeypatch):
+    calls = []
+    monkeypatch.setattr(activities, "search", lambda params: calls.append(params) or FAKE_SIGHTS)
+    places = activities.search_activities(_prefs(destination="Goa", interests=["history"]), "serpapi")
+    assert calls[0]["engine"] == "google" and calls[0]["q"] == "top sights in Goa"
+    assert places[0]["name"] == "Fort Aguada" and places[0]["source"] == "google"   # fort -> history
+
+
+def test_famous_places_fall_back_to_built_in_list(monkeypatch):
+    def fail(params):
+        raise SerpApiError("Your account has run out of searches.")
+    monkeypatch.setattr(activities, "search", fail)
+    places = activities.search_activities(_prefs(destination="Goa"), "serpapi")
+    assert places and places[0]["source"] == "built-in"
+    assert activities.search_activities(_prefs(destination="Himachal"), "mock") == []   # LLM khud batayega
+
+
+def test_tight_budget_uses_budget_daily_rate():
+    tight = budget.select_options(_prefs(budget_inr=20000), flights.search_round_trip(_prefs()),
+                                  hotels.search_hotels(_prefs())[0])
+    roomy = budget.select_options(_prefs(budget_inr=200000), flights.search_round_trip(_prefs()),
+                                  hotels.search_hotels(_prefs())[0])
+    assert tight["daily"]["tier"] == "budget" and tight["daily"]["rate"] == 1200
+    assert roomy["daily"]["tier"] == "mid"
+    assert tight["daily"]["days"] == 5 and tight["costs"]["food_local_transport_tickets"] == 1200 * 2 * 5
+
+
+
+
+# ---------------------------------------------------------------- budget mein kaise laayein (savings)
+def test_flights_alone_over_budget_warning():
+    p = _prefs(budget_inr=5000)
+    sel = budget.select_options(p, flights.search_round_trip(p), hotels.search_hotels(p)[0])
+    assert sel["warnings"][0]["code"] == "flights_over_budget"
+    assert "Sirf flights hi" in budget.warning_texts(sel, "hinglish")[0]
+
+
+def test_savings_options_when_over_budget():
+    from travel_agent import savings
+    p = _prefs(origin="Delhi", destination="Jaipur", hotel_type="mid", budget_inr=15000)
+    hs = hotels.search_hotels(p)[0]
+    sel = budget.select_options(p, flights.search_round_trip(p), hs)
+    options = {o["code"]: o for o in savings.savings_options(p, sel, hs)}
+    assert set(options) == {"budget_style", "fewer_days", "ground"}
+    assert options["budget_style"]["apply"] == {"hotel_type": "budget"}
+    assert options["fewer_days"]["apply"]["end_date"] < END
+    ground = options["ground"]
+    assert ground["apply"] is None and 200 < ground["km"] < 500          # Delhi-Jaipur ~300 km
+    assert ground["low"] < ground["high"]
+    assert all(o["new_total"] == sel["costs"]["total"] - o["save"] for o in options.values())
+
+
+def test_no_savings_when_within_budget():
+    from travel_agent import savings
+    p = _prefs(budget_inr=500000)
+    hs = hotels.search_hotels(p)[0]
+    sel = budget.select_options(p, flights.search_round_trip(p), hs)
+    assert savings.savings_options(p, sel, hs) == []
+    assert savings.road_km("Delhi", "Goa") > 1200                        # bahut door: train/bus suggest nahi
+
+
+def test_apply_saving_replans_with_budget_hotel(fake_llm):
+    from travel_agent.graph import build_graph
+    from travel_agent.runner import resume_trip, start_trip
+
+    app, tid = build_graph(), str(uuid.uuid4())
+    start_trip(app, tid, "Delhi se Goa", prefs={"hotel_type": "premium"})
+    r = resume_trip(app, tid, "dates aur budget")
+    codes = [o["code"] for o in r["payload"]["selection"]["savings"]]
+    assert "budget_style" in codes or r["payload"]["selection"]["costs"]["total"] <= 80000
+    r = resume_trip(app, tid, {"action": "change", "text": "", "prefs": {"hotel_type": "budget"}})
+    sel = r["payload"]["selection"]
+    assert sel["hotel"]["tier"] == "budget" and sel["daily"]["rate"] == 1200
