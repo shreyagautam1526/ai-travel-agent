@@ -46,6 +46,7 @@ class TripState(TypedDict, total=False):
     prefs: dict              # TripPrefs as dict
     missing: list[str]       # required fields jo abhi nahi mile
     problems: list[str]      # galat dates jaise issues
+    asked: list[str]         # agent ne aakhri sawaal mein kaunsi fields poochi thi (jawab samajhne ke liye)
     flights: dict            # {"outbound": [...], "return": [...]}
     hotels: list
     hotel_note: str          # agar asli hotel data nahi mila to wajah

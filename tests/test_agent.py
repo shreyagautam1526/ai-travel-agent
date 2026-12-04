@@ -26,14 +26,22 @@ SCRIPT = {
     "jaana hai": {"language": "hinglish"},      # Hinglish user
     "i want to go": {"language": "english"},    # English user
     "मुझे": {"language": "hindi"},              # Hindi (Devanagari) user
+    # screenshot wala case: dono shehar same
+    "agra to agra": {"origin": "Agra", "destination": "Agra", "start_date": START, "end_date": END,
+                     "budget_inr": 30000, "language": "english"},
+    "agra to delhi": {"origin": "Agra", "destination": "Delhi"},
+    "delhi trip with": {"destination": "Delhi", "travelers": 2, "budget_inr": 10000, "language": "english"},
 }
 
 
 class _Structured:
+    last_system = ""             # intake ko kya instruction mila (aakhri sawaal ka context check karne ke liye)
+
     def __init__(self, schema):
         self.schema = schema
 
     def invoke(self, messages):
+        _Structured.last_system = messages[0].content
         new_message = messages[-1].content.split("NEW message:")[-1].lower()
         values = {}
         for key, extracted in SCRIPT.items():
@@ -485,3 +493,30 @@ def test_ics_file_is_valid():
     assert max(len(line.encode("utf-8")) for line in lines) <= 75          # iCalendar line limit
     assert "SUMMARY:🏨 Sea Breeze\\, Calangute\\; Goa" in ics             # comma/semicolon escape
     assert "DTSTART;VALUE=DATE:20270116" in ics                            # Day 2
+
+
+# ---------------------------------------------------------------- bug fix: jawab ko poochhe gaye sawaal ke hisaab se samjho
+def test_same_city_asks_for_both_places(fake_llm):
+    from travel_agent.graph import build_graph
+    from travel_agent.runner import resume_trip, start_trip
+
+    app, tid = build_graph(), str(uuid.uuid4())
+    r = start_trip(app, tid, "Agra to Agra")
+    msg = r["payload"]["message"]
+    assert "Agra" in msg
+    assert "where you are travelling from" in msg and "where you want to go" in msg
+    assert r["payload"]["asked"] == ["origin", "destination"]
+    r = resume_trip(app, tid, "Agra to Delhi")                 # ab sahi jawab -> plan banega
+    assert r["payload"]["type"] == "review"
+
+
+def test_answer_is_read_as_reply_to_the_question(fake_llm):
+    from travel_agent.graph import build_graph
+    from travel_agent.runner import resume_trip, start_trip
+
+    app, tid = build_graph(), str(uuid.uuid4())
+    r = start_trip(app, tid, "Delhi trip with 2 persons budget 10000")
+    assert r["payload"]["asked"] == ["origin", "start_date", "end_date"]
+    resume_trip(app, tid, "Agra 25 december 31 december")
+    # LLM ko pata hona chahiye ki yeh "kahan se + dates" ka jawab hai
+    assert "just asked the user for: origin, start_date, end_date" in _Structured.last_system

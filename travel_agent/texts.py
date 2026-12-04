@@ -27,7 +27,7 @@ TEXTS = {
         "end_before_start": "The return date must be after the departure date.",
         "too_long": "Right now I can plan trips of up to {max_nights} nights.",
         "bad_budget": "The budget must be more than 0.",
-        "same_city": "The origin and destination are the same.",
+        "same_city": "Both the starting city and the destination are {city}.",
         # budget aur data
         "no_flights": "No flights found for this route.",
         "no_hotel_fit": "No hotel fits your budget, so I picked the cheapest option.",
@@ -77,7 +77,7 @@ TEXTS = {
         "end_before_start": "Wapsi ki date jaane ki date ke baad honi chahiye.",
         "too_long": "Abhi {max_nights} raat tak ke trips hi plan ho sakte hain.",
         "bad_budget": "Budget 0 se zyada hona chahiye.",
-        "same_city": "Kahan se aur kahan jaana hai, dono same hain.",
+        "same_city": "Kahan se aur kahan jaana hai, dono mein {city} aa raha hai.",
         "no_flights": "Is route ke liye flights nahi mili.",
         "no_hotel_fit": "Budget mein koi hotel fit nahi hua, isliye sabse sasta option liya hai.",
         "over_budget": "Estimated total ₹{total:,} aapke budget ₹{budget:,} se ₹{over:,} zyada hai. "

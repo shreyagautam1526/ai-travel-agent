@@ -27,28 +27,44 @@ def lang(state: TripState):
 
 
 # ---------------------------------------------------------------- intake
-def _validate(prefs: dict) -> list[str]:
-    """Dates aur budget check karo. Galti mile to user ki bhasha mein message do."""
-    language = prefs.get("language")
-    problems = []
+# Har galti ke saath kaunsi fields dobara poochni hain
+PROBLEM_FIELDS = {
+    "bad_date_format": ["start_date", "end_date"],
+    "past_date": ["start_date"],
+    "end_before_start": ["start_date", "end_date"],
+    "too_long": ["start_date", "end_date"],
+    "bad_budget": ["budget_inr"],
+    "same_city": ["origin", "destination"],
+}
+
+
+def _checks(prefs: dict) -> list[tuple[str, dict]]:
+    """Dates, budget aur shehar check karo. Har galti: (message code, message ki values)."""
+    found = []
     try:
         start = date.fromisoformat(prefs["start_date"]) if prefs.get("start_date") else None
         end = date.fromisoformat(prefs["end_date"]) if prefs.get("end_date") else None
     except ValueError:
-        return [t("bad_date_format", language)]
+        start = end = None
+        found.append(("bad_date_format", {}))
     if start and start < date.today():
-        problems.append(t("past_date", language, start=start))
+        found.append(("past_date", {"start": start}))
     if start and end and end <= start:
-        problems.append(t("end_before_start", language))
+        found.append(("end_before_start", {}))
     if start and end and (end - start).days > MAX_TRIP_NIGHTS:
-        problems.append(t("too_long", language, max_nights=MAX_TRIP_NIGHTS))
+        found.append(("too_long", {"max_nights": MAX_TRIP_NIGHTS}))
     if prefs.get("budget_inr") is not None and prefs["budget_inr"] <= 0:
-        problems.append(t("bad_budget", language))
+        found.append(("bad_budget", {}))
     if prefs.get("origin") and prefs.get("destination") and (
         prefs["origin"].strip().lower() == prefs["destination"].strip().lower()
     ):
-        problems.append(t("same_city", language))
-    return problems
+        found.append(("same_city", {"city": prefs["origin"].strip().title()}))
+    return found
+
+
+def _validate(prefs: dict) -> list[str]:
+    """Galtiyon ke messages, user ki bhasha mein."""
+    return [t(code, prefs.get("language"), **values) for code, values in _checks(prefs)]
 
 
 def intake(state: TripState) -> dict:
@@ -58,6 +74,16 @@ def intake(state: TripState) -> dict:
         # Sirf preference form update hua hai (koi naya message nahi): LLM ki zaroorat nahi
         return {"prefs": current, "missing": [f for f in REQUIRED_FIELDS if not current.get(f)],
                 "problems": _validate(current), "status": "intake"}
+    asked = state.get("asked") or []
+    context = ""
+    if asked:
+        # Bug fix: "Agra 25 december" jaise jawab ko usi sawaal ka jawab samjho jo poocha gaya tha
+        context = (
+            f"The assistant just asked the user for: {', '.join(asked)}. Read the NEW message as the "
+            "answer to that question, in that order. For example, if it asked for origin and the message "
+            "names one city, that city is the origin, not the destination. Do not replace a field that "
+            "was not asked unless the user clearly changes it. "
+        )
     extractor = get_llm().with_structured_output(TripPrefs)
     extracted: TripPrefs = extractor.invoke([
         SystemMessage(
@@ -68,7 +94,10 @@ def intake(state: TripState) -> dict:
             "Never invent values the user did not give; leave them null. "
             "When origin or destination is known, also fill origin_airport and destination_airport "
             "with the 3-letter IATA code of the nearest commercial airport (e.g. Goa -> GOI, Manali -> KUU). "
-            "Also set language to the language of the NEW message."
+            "Also set language to the language of the NEW message. "
+            "Words like 'X trip', 'go to X' or 'X jaana hai' mean X is the destination; "
+            "'from X' or 'X se' mean X is the origin. "
+            + context
         ),
         HumanMessage(f"CURRENT preferences: {current}\n\nNEW message: {state['user_input']}"),
     ])
@@ -79,7 +108,7 @@ def intake(state: TripState) -> dict:
     prefs["travelers"] = prefs.get("travelers") or 1
 
     missing = [f for f in REQUIRED_FIELDS if not prefs.get(f)]
-    return {"prefs": prefs, "missing": missing, "problems": _validate(prefs), "status": "intake"}
+    return {"prefs": prefs, "missing": missing, "problems": _validate(prefs), "status": "intake", "asked": []}
 
 
 def route_after_intake(state: TripState):
@@ -93,12 +122,16 @@ def ask_user(state: TripState) -> dict:
     """Missing info ke liye graph yahan rukta hai. Is node mein sirf interrupt hai,
     kyunki resume par node shuru se dobara chalta hai (LLM call dobara nahi honi chahiye)."""
     language = lang(state)
-    parts = list(state.get("problems") or [])
-    if state.get("missing"):
-        fields = ", ".join(t(f"field_{f}", language) for f in state["missing"])
+    checks = _checks(state.get("prefs") or {})
+    parts = [t(code, language, **values) for code, values in checks]
+    # Missing fields + jin fields mein galti hai (jaise same city par dono shehar) -> sab poochho
+    wanted = set(state.get("missing") or []) | {f for code, _ in checks for f in PROBLEM_FIELDS[code]}
+    asked = [f for f in REQUIRED_FIELDS if f in wanted]
+    if asked:
+        fields = ", ".join(t(f"field_{f}", language) for f in asked)
         parts.append(t("ask_missing", language, fields=fields))
-    answer = interrupt({"type": "question", "message": "\n".join(parts), "language": language})
-    return {"user_input": str(answer)}
+    answer = interrupt({"type": "question", "message": "\n".join(parts), "language": language, "asked": asked})
+    return {"user_input": str(answer), "asked": asked}
 
 
 # ---------------------------------------------------------------- search (parallel)
