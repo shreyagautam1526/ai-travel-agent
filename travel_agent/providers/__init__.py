@@ -12,7 +12,31 @@ CITY_TO_IATA = {
     "srinagar": "SXR", "kashmir": "SXR", "leh": "IXL", "ladakh": "IXL",
     "varanasi": "VNS", "amritsar": "ATQ", "dubai": "DXB", "bangkok": "BKK",
     "singapore": "SIN", "bali": "DPS",
+    # chhote shehar
+    "agra": "AGR", "shimla": "SLV", "dharamshala": "DHM", "dharamsala": "DHM", "mcleodganj": "DHM",
+    "kangra": "DHM", "chandigarh": "IXC", "dehradun": "DED", "rishikesh": "DED", "haridwar": "DED",
+    "mussoorie": "DED", "nainital": "PGH", "darjeeling": "IXB", "gangtok": "IXB", "ooty": "CJB",
+    "munnar": "COK", "andaman": "IXZ", "port blair": "IXZ", "mysore": "MYQ", "mysuru": "MYQ",
+    # states: us state ke saare airports ek saath (comma se alag)
+    "himachal": "KUU,DHM,SLV", "himachal pradesh": "KUU,DHM,SLV",
+    "uttarakhand": "DED,PGH", "rajasthan": "JAI,UDR,JDH",
+    "sikkim": "IXB,PYG", "andaman and nicobar": "IXZ",
 }
+
+# Chhote airports ke paas ka bada airport. Chhote airport se flight na mile to agent yahan se dhoondhta hai.
+NEARBY_HUB = {
+    "AGR": "DEL",                                   # Agra -> Delhi
+    "KUU": "IXC", "DHM": "IXC", "SLV": "IXC",       # Himachal -> Chandigarh
+    "DED": "DEL", "PGH": "DEL",                     # Uttarakhand -> Delhi
+    "MYQ": "BLR", "PYG": "IXB",
+}
+
+
+def nearby_hub(code: str):
+    """'KUU,DHM,SLV' -> 'IXC'. Koi bada airport na mile to None."""
+    hubs = list(dict.fromkeys(NEARBY_HUB.get(c.strip().upper(), c.strip().upper()) for c in code.split(",")))
+    result = ",".join(hubs)
+    return result if result != code.upper() else None
 
 
 def is_iata(code) -> bool:

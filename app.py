@@ -231,8 +231,8 @@ def budget_view(sel: dict):
 def notes_view(sel: dict):
     for w in sel.get("warning_texts", []):
         st.warning(w, icon="⚠️")
-    for n in sel.get("data_notes", []):
-        st.info(n, icon="ℹ️")
+        for n in sel.get("route_notes", []) + sel.get("data_notes", []):
+            st.info(n, icon="ℹ️")
     if sel.get("live_data"):
         st.success(U("live"), icon="✅")
 

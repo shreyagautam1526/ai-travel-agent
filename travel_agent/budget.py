@@ -115,8 +115,8 @@ def format_summary(sel: dict, language=None) -> str:
     ]
     for w in warning_texts(sel, language):
         lines.append(f"\n⚠️ {w}")
-    for n in sel.get("data_notes", []):
-        lines.append(f"\nℹ️ {n}")
+        for n in sel.get("route_notes", []) + sel.get("data_notes", []):
+            lines.append(f"\nℹ️ {n}")
     if sel.get("live_data"):
         lines.append(f"\n✅ {L('live_data')}")
     return "\n".join(lines)

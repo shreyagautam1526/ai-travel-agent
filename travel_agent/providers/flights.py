@@ -5,7 +5,7 @@ Asli data na mile to apne aap sample data par chala jata hai. Booking hamesha si
 import string
 from datetime import datetime, timedelta
 
-from . import first_code, is_iata, seeded_rng, to_code
+from . import first_code, is_iata, nearby_hub, seeded_rng, to_code
 from .serpapi_client import SerpApiError, search
 
 AIRLINES = [
@@ -93,21 +93,36 @@ def _google_flights_one_way(origin_code: str, dest_code: str, day: str) -> list[
 
 
 # ---------------------------------------------------------------- public functions
+def _live_round_trip(o: str, d: str, prefs: dict) -> dict:
+    return {
+        "outbound": _google_flights_one_way(o, d, prefs["start_date"]),
+        "return": _google_flights_one_way(d, o, prefs["end_date"]),
+        "source": "live",
+        "note": "",
+    }
+
+
 def search_round_trip(prefs: dict, provider: str = "mock") -> dict:
-    """Returns {"outbound": [...], "return": [...], "source": "live"/"sample", "note": str}"""
+    """Returns {"outbound": [...], "return": [...], "source": "live"/"sample", "note": str, "via": dict}
+    note = asli data na milne ki wajah (khaali = asli data mila).
+    via  = chhote airport se flight na milne par jo bade airport use hue (jaise Agra -> Delhi)."""
     note = ""
     if provider == "serpapi":
         o = to_code(prefs["origin"], prefs.get("origin_airport"))
         d = to_code(prefs["destination"], prefs.get("destination_airport"))
         try:
-            return {
-                "outbound": _google_flights_one_way(o, d, prefs["start_date"]),
-                "return": _google_flights_one_way(d, o, prefs["end_date"]),
-                "source": "live",
-                "note": "",
-            }
+            return _live_round_trip(o, d, prefs)
         except SerpApiError as e:
             note = str(e)
+        # Chhote airport (jaise Agra, Himachal) se flight nahi mili: paas ke bade airport se try karo
+        o2, d2 = nearby_hub(o) or o, nearby_hub(d) or d
+        if (o2, d2) != (o, d):
+            try:
+                result = _live_round_trip(o2, d2, prefs)
+                result["via"] = {"from": o, "to": d, "new_from": o2, "new_to": d2}
+                return result
+            except SerpApiError as e:
+                note = str(e)
     return {
         "outbound": _mock_search(prefs["origin"], prefs["destination"], prefs["start_date"]),
         "return": _mock_search(prefs["destination"], prefs["origin"], prefs["end_date"]),

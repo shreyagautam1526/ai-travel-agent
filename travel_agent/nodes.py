@@ -164,6 +164,10 @@ def select(state: TripState) -> dict:
         notes.append(t("hotel_fallback", language, reason=state["hotel_note"]))
     selection["data_notes"] = notes
     selection["live_data"] = TRAVEL_PROVIDER == "serpapi" and not notes
+    via = state["flights"].get("via")
+    selection["route_notes"] = [t("nearby_airport", language,
+                                  old=f"{via['from']} → {via['to']}",
+                                  new=f"{via['new_from']} → {via['new_to']}")] if via else []
     selection["warning_texts"] = budget.warning_texts(selection, language)
     return {"selection": selection, "status": "selected"}
 
@@ -211,7 +215,8 @@ def planner(state: TripState) -> dict:
         f"Chosen outbound flight: {sel['outbound']}\n"
         f"Chosen return flight: {sel['return']}\n"
         f"Hotel: {sel['hotel']}\n"
-        f"Budget breakdown: {sel['costs']}\n\n"
+        f"Budget breakdown: {sel['costs']}\n"
+        f"Route note (plan the train/road part if present): {sel.get('route_notes') or 'none'}\n\n"
         f"Suggested activities (match=True means it matches the user's interests): "
         f"{state.get('activities') or 'No list available, suggest popular places yourself.'}\n\n"
         f"Changes requested by the user: {feedback if feedback else 'none'}"

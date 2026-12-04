@@ -31,6 +31,8 @@ SCRIPT = {
                      "budget_inr": 30000, "language": "english"},
     "agra to delhi": {"origin": "Agra", "destination": "Delhi"},
     "delhi trip with": {"destination": "Delhi", "travelers": 2, "budget_inr": 10000, "language": "english"},
+    "agra se himachal": {"origin": "Agra", "destination": "Himachal", "travelers": 2, "start_date": START,
+                         "end_date": END, "budget_inr": 20000},
 }
 
 
@@ -313,7 +315,7 @@ def test_airport_codes():
     from travel_agent.providers import to_code
     assert to_code("Goa") == "GOI,GOX"               # "GOA" nahi (woh Genoa, Italy hai)
     assert to_code("Goa", "GOA") == "GOI,GOX"        # LLM galat code de tab bhi list jeetti hai
-    assert to_code("Shimla", "slv") == "SLV"         # list mein nahi -> LLM ka code
+    assert to_code("Shimla", "slv") == "SLV"         # list mein hai -> SLV
     assert to_code("BOM") == "BOM"
 
 
@@ -520,3 +522,43 @@ def test_answer_is_read_as_reply_to_the_question(fake_llm):
     resume_trip(app, tid, "Agra 25 december 31 december")
     # LLM ko pata hona chahiye ki yeh "kahan se + dates" ka jawab hai
     assert "just asked the user for: origin, start_date, end_date" in _Structured.last_system
+
+
+# ---------------------------------------------------------------- chhote airports / states (Agra -> Himachal)
+def test_state_and_small_city_airports():
+    from travel_agent.providers import nearby_hub, to_code
+    assert to_code("Himachal") == "KUU,DHM,SLV"          # state ke saare airports
+    assert to_code("Agra") == "AGR"
+    assert nearby_hub("AGR") == "DEL"
+    assert nearby_hub("KUU,DHM,SLV") == "IXC"            # Himachal -> Chandigarh
+    assert nearby_hub("DEL") is None                     # bada airport: koi badlav nahi
+
+
+def _no_flights_from_small_airports(params):
+    if "AGR" in params["departure_id"] or "AGR" in params["arrival_id"]:
+        raise SerpApiError("Google Flights hasn't returned any results for this query.")
+    return FAKE_FLIGHTS
+
+
+def test_falls_back_to_nearby_big_airport(monkeypatch):
+    calls = []
+    monkeypatch.setattr(flights, "search", lambda params: calls.append(params) or _no_flights_from_small_airports(params))
+    f = flights.search_round_trip(_prefs(origin="Agra", destination="Himachal"), "serpapi")
+    assert f["source"] == "live"
+    assert f["via"] == {"from": "AGR", "to": "KUU,DHM,SLV", "new_from": "DEL", "new_to": "IXC"}
+    assert (calls[-2]["departure_id"], calls[-2]["arrival_id"]) == ("DEL", "IXC")
+
+
+def test_route_note_shown_in_user_language(fake_llm, monkeypatch):
+    from travel_agent.graph import build_graph
+    from travel_agent.runner import start_trip
+
+    monkeypatch.setattr(nodes, "TRAVEL_PROVIDER", "serpapi")
+    monkeypatch.setattr(flights, "search", _no_flights_from_small_airports)
+    monkeypatch.setattr(hotels, "search", lambda params: FAKE_HOTELS)
+    r = start_trip(build_graph(), str(uuid.uuid4()), "Agra se Himachal jaana hai")
+    sel = r["payload"]["selection"]
+    assert sel["live_data"] is True                       # asli data mila, bas bade airport se
+    assert "AGR → KUU,DHM,SLV" in sel["route_notes"][0] and "DEL → IXC" in sel["route_notes"][0]
+    assert "paas ke bade airports" in sel["route_notes"][0]                # Hinglish user
+    assert "DEL → IXC" in FakeLLM.last_human_prompt                       # planner train/road part bhi plan kare

@@ -36,6 +36,8 @@ TEXTS = {
         "flight_fallback": "Live flight data wasn't available ({reason}), so sample flights are shown.",
         "hotel_fallback": "Live hotel data wasn't available ({reason}), so sample hotels are shown.",
         "live_data": "Prices are live from Google Flights and Google Hotels. Booking is simulated.",
+        "nearby_airport": "No flights found for {old}, so I searched from the nearest big airports: {new}. "
+                          "You'll need a train, bus or cab between the city and the airport.",
         # review / cancel / booking
         "review_prompt": "Does this plan look good? Type 'approve' to book, 'cancel' to stop, "
                          "or tell me what to change.",
@@ -85,6 +87,8 @@ TEXTS = {
         "flight_fallback": "Asli flight data nahi mila ({reason}), isliye sample flights dikh rahi hain.",
         "hotel_fallback": "Asli hotel data nahi mila ({reason}), isliye sample hotels dikh rahe hain.",
         "live_data": "Prices Google Flights aur Google Hotels se (live). Booking simulated hai.",
+        "nearby_airport": "{old} ki flights nahi mili, isliye paas ke bade airports se dhoondha: {new}. "
+                          "Shehar se airport tak train, bus ya cab se jaana hoga.",
         "review_prompt": "Plan theek hai? 'approve' likho booking ke liye, 'cancel' likho rokne ke liye, "
                          "ya batao kya badalna hai.",
         "cancel_prompt": "Theek hai, koi booking nahi ki gayi. Ab kya karein? Naya trip plan karein, "
