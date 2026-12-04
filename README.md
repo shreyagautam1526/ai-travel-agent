@@ -3,8 +3,13 @@
 An AI travel agent built with **LangGraph** that turns a simple trip request into a budget-friendly,
 day-wise travel plan, and books only after the user approves it.
 
-> **Status: In Progress.** The full agent flow works with live flight and hotel prices from
-> Google Flights and Google Hotels (via SerpApi). Booking is simulated. Live deployment is coming next.
+**🔗 Live demo:**
+https://ai-travel-agent-shreya.streamlit.app/
+&nbsp;·&nbsp; Booking is simulated (no real tickets are booked).
+
+![How the AI Travel Agent works](docs/architecture.png)
+
+![AI Travel Agent screenshot](docs/screenshot.png)
 
 ## What it does
 
@@ -16,10 +21,25 @@ day-wise travel plan, and books only after the user approves it.
 - **Uses live prices:** flight and hotel prices come from Google Flights and Google Hotels. If live data
   is not available (no key, monthly limit reached, network error), the app switches to sample data and
   tells the user.
-- **Stays within budget:** picks the best flight and hotel for the budget and shows a cost breakdown.
-- **Plans day by day:** morning, afternoon and evening plans based on the user's interests.
+- **Stays within budget:** picks the best flight and hotel for the budget and shows a cost breakdown
+  with a chart, including how the daily cost is calculated (e.g. ₹1,200 × 2 people × 5 days).
+- **Suggests how to save:** if the trip costs more than the budget, it shows ways to save (budget hotel,
+  one night shorter, or train/bus instead of flights) with the amount saved. One click re-plans the trip.
+  Train/bus fares are shown only as estimates, with links to IRCTC and redBus.
+- **Shows famous places:** top sights at the destination from Google, with photos and ratings. Places that
+  match the user's interests are marked and the day-wise plan is built around them.
+- **Handles small cities:** if there are no flights from a small airport (e.g. Agra), it searches from the
+  nearest big airport (e.g. Delhi) and tells the user.
+- **Plans around your preferences:** a sidebar form for food (veg / non-veg), pace, hotel type and
+  interests. The plan starts by explaining how it fits these preferences, and changing the form
+  re-plans the current trip.
+- **Plans day by day:** morning, afternoon and evening plans, shown as one tab per day.
 - **Waits for approval:** nothing is booked until the user clicks **Approve**.
-- **Handles changes:** "make the hotel premium" re-plans the trip.
+- **Handles changes:** "make the hotel premium" re-plans the trip. After cancelling, the user can start
+  a new trip, see the previous plan again, or change something.
+- **Adds the trip to Google Calendar:** one-click "Add to Google Calendar" links for flights, the hotel stay
+  and each day, plus an `.ics` file to import the whole trip at once. No Google sign-in needed.
+- **Protects the free API limits:** the public demo allows a fixed number of agent steps per visit.
 
 ## How it works
 
@@ -54,12 +74,14 @@ flowchart TD
 - **Language is detected, not hard-coded.** The LLM detects the language of each message while
   extracting trip details. All fixed messages live in `texts.py` in English and Hinglish, and a test
   checks that every message exists in both. Short replies like "15 Jan, 60000" keep the current language.
+- **Savings are calculated, not guessed.** The savings suggestions also come from Python code. The LLM is
+  never asked to estimate prices.
 - **The question step is a separate node.** When LangGraph resumes after a pause, it re-runs the paused
   node. Keeping the pause in its own small node avoids calling the LLM again.
 
 ## Tech stack
 
-Python · LangGraph · LangChain · Google Gemini · SerpApi (Google Flights, Google Hotels) · Pydantic · Streamlit · pytest
+Python · LangGraph · LangChain · Google Gemini · SerpApi (Google Flights, Google Hotels, Google Top Sights) · Pydantic · Streamlit · pytest
 
 ## Run it locally
 
@@ -87,9 +109,11 @@ travel_agent/
 ├── nodes.py       # each step of the agent
 ├── graph.py       # connects the steps into a graph
 ├── budget.py      # picks flight and hotel within budget
+├── savings.py     # ways to save when the trip is over budget
 ├── texts.py       # all agent messages in English and Hinglish
+├── calendar_export.py  # Google Calendar links and .ics file
 ├── runner.py      # starts and resumes the graph
-└── providers/     # flights, hotels (live via SerpApi, with sample data backup), activities
+└── providers/     # flights, hotels, famous places (live via SerpApi, with sample data backup)
 app.py             # Streamlit chat app
 cli.py             # terminal version
 tests/             # tests with a fake LLM
@@ -99,5 +123,6 @@ tests/             # tests with a fake LLM
 
 - [x] Agent flow with LangGraph, sample data, chat app and tests
 - [x] Live flight and hotel prices (Google Flights and Google Hotels via SerpApi)
+- [x] Famous places, savings suggestions and Google Calendar export
+- [x] Deployed on Streamlit Community Cloud
 - [ ] Save trips in a database
-- [ ] Deploy on Streamlit Community Cloud
