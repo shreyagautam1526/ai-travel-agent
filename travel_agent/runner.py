@@ -15,9 +15,12 @@ def _result(app, thread_id: str, output: dict) -> dict:
     return {"kind": "done", "message": state.get("final_message", ""), "state": state}
 
 
-def start_trip(app, thread_id: str, text: str) -> dict:
-    """Naya trip: user ka pehla message graph mein daalo."""
-    return _result(app, thread_id, app.invoke({"user_input": text}, _config(thread_id)))
+def start_trip(app, thread_id: str, text: str, prefs: dict | None = None) -> dict:
+    """Naya trip: user ka pehla message (aur form ki preferences) graph mein daalo.
+    Chat mein likhi baat form se zyada important hai: LLM form wali prefs se shuru karke
+    message ke hisaab se badalta hai."""
+    start = {"user_input": text, "prefs": dict(prefs or {})}
+    return _result(app, thread_id, app.invoke(start, _config(thread_id)))
 
 
 def resume_trip(app, thread_id: str, answer) -> dict:

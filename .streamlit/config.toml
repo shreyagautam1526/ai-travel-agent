@@ -1,0 +1,7 @@
+# App ka look (Streamlit Cloud par bhi yahi lagega)
+[theme]
+base = "light"
+primaryColor = "#1F6FEB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6FB"
+textColor = "#1F2933"

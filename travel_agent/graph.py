@@ -5,7 +5,9 @@ Flow:
                └─(info complete)→ search_flights + search_hotels + search_activities (parallel)
          → select → planner → review ─approve→ book → END
                                       ├─change → intake (dobara search + plan)
-                                      └─cancel → cancelled → END
+                                      └─cancel → cancelled ─new→ END
+                                                           ├─back → review (pichhla plan)
+                                                           └─change → intake
 
 Graph ka diagram dekhne ke liye:  python -m travel_agent.graph
 """
@@ -30,7 +32,7 @@ def build_graph(checkpointer=None):
     g.add_node("planner", nodes.planner)
     g.add_node("review", nodes.review)      # Command se khud aage route karta hai
     g.add_node("book", nodes.book)
-    g.add_node("cancelled", nodes.cancelled)
+    g.add_node("cancelled", nodes.cancelled)  # Command se: naya trip / pichhla plan / change
 
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", nodes.route_after_intake, ["ask_user", *SEARCH_NODES])
@@ -39,7 +41,6 @@ def build_graph(checkpointer=None):
     g.add_conditional_edges("select", nodes.route_after_select, {"planner": "planner", "end": END})
     g.add_edge("planner", "review")
     g.add_edge("book", END)
-    g.add_edge("cancelled", END)
 
     # Checkpointer ke bina interrupt kaam nahi karta (state save karni padti hai)
     return g.compile(checkpointer=checkpointer or InMemorySaver())

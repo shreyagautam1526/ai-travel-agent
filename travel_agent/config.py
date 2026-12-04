@@ -6,7 +6,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-TRAVEL_PROVIDER = os.getenv("TRAVEL_PROVIDER", "mock")  # "mock" ya (stage 2 mein) "duffel"
+TRAVEL_PROVIDER = os.getenv("TRAVEL_PROVIDER", "mock")  # "mock" (sample data) ya "serpapi" (asli data)
+SERPAPI_API_KEY = os.getenv("SERPAPI_API_KEY", "")
+# Public demo mein ek visitor kitni baar agent chala sakta hai (0 = koi limit nahi, local ke liye)
+DEMO_MAX_ACTIONS = int(os.getenv("DEMO_MAX_ACTIONS", "0") or 0)
 
 
 @lru_cache

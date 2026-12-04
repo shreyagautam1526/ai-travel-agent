@@ -4,5 +4,6 @@ langchain-openai        # OpenAI models ke liye
 langchain-google-genai  # Gemini models ke liye (jo use nahi karna, use hata sakte ho)
 streamlit>=1.46
 python-dotenv
+requests
 pydantic>=2
 pytest

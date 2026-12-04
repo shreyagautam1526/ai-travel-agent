@@ -10,6 +10,12 @@ class TripPrefs(BaseModel):
 
     origin: Optional[str] = Field(None, description="Departure city, e.g. 'Delhi'")
     destination: Optional[str] = Field(None, description="Destination city, e.g. 'Goa'")
+    origin_airport: Optional[str] = Field(
+        None, description="3-letter IATA code of the main airport for the origin city, e.g. 'DEL'"
+    )
+    destination_airport: Optional[str] = Field(
+        None, description="3-letter IATA code of the nearest airport to the destination, e.g. 'GOI'"
+    )
     start_date: Optional[str] = Field(None, description="Trip start date, YYYY-MM-DD")
     end_date: Optional[str] = Field(None, description="Trip end (return) date, YYYY-MM-DD")
     travelers: Optional[int] = Field(None, description="Number of adult travellers")
@@ -23,18 +29,16 @@ class TripPrefs(BaseModel):
     hotel_type: Optional[Literal["budget", "mid", "premium", "luxury"]] = None
     food_pref: Optional[Literal["veg", "non-veg", "any"]] = None
     pace: Optional[Literal["relaxed", "moderate", "packed"]] = None
+    language: Optional[Literal["english", "hinglish", "hindi"]] = Field(
+        None,
+        description="Language of the user's latest message: 'english', 'hinglish' (Hindi in English "
+                    "letters) or 'hindi' (Devanagari). If the message is too short to tell (only dates, "
+                    "numbers or 'ok'), keep the CURRENT language.",
+    )
 
 
-# Yeh fields ke bina planning shuru nahi hogi
+# Yeh fields ke bina planning shuru nahi hogi (inke sawaal texts.py mein "field_..." naam se hain)
 REQUIRED_FIELDS = ["origin", "destination", "start_date", "end_date", "budget_inr"]
-
-FIELD_LABELS = {
-    "origin": "kahan se jaana hai",
-    "destination": "kahan jaana hai",
-    "start_date": "jaane ki date",
-    "end_date": "wapsi ki date",
-    "budget_inr": "total budget (₹)",
-}
 
 
 class TripState(TypedDict, total=False):
@@ -44,6 +48,7 @@ class TripState(TypedDict, total=False):
     problems: list[str]      # galat dates jaise issues
     flights: dict            # {"outbound": [...], "return": [...]}
     hotels: list
+    hotel_note: str          # agar asli hotel data nahi mila to wajah
     activities: list
     selection: dict          # chuni hui flights + hotel + cost breakdown
     itinerary: str           # LLM ka banaya day-wise plan

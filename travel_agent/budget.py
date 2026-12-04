@@ -3,8 +3,11 @@ taaki paison ka hisaab hamesha sahi rahe."""
 import math
 from datetime import date
 
+from .texts import t
+
 # Per person per day: khaana + local transport + entry tickets (rough estimate)
 DAILY_SPEND = {"budget": 1200, "mid": 2000, "premium": 3500, "luxury": 6000}
+MIN_REVIEWS = 50
 
 
 def trip_numbers(prefs: dict) -> tuple[int, int, int]:
@@ -29,10 +32,10 @@ def select_options(prefs: dict, flights: dict, hotels: list[dict]) -> dict:
     nights, travelers, rooms = trip_numbers(prefs)
     budget = prefs["budget_inr"]
     tier = prefs.get("hotel_type")
-    warnings: list[str] = []
+    warnings: list[dict] = []   # codes; message user ki bhasha mein texts.py se banta hai
 
     if not flights.get("outbound") or not flights.get("return"):
-        raise ValueError("Is route ke liye flights nahi mili.")
+        raise ValueError("no_flights")
     out_f, ret_f = _pick_flight(flights["outbound"]), _pick_flight(flights["return"])
     flight_cost = (out_f["price_per_person"] + ret_f["price_per_person"]) * travelers
 
@@ -40,22 +43,24 @@ def select_options(prefs: dict, flights: dict, hotels: list[dict]) -> dict:
 
     candidates = [h for h in hotels if h["tier"] == tier] if tier else hotels
     candidates = candidates or hotels
+    if not tier:
+        # Hotel type na bataya ho to asli hotels pehle (vacation rental / 1 RK nahi)
+        candidates = [h for h in candidates if h.get("kind", "hotel") == "hotel"] or candidates
     room_budget = budget - flight_cost - daily_cost
     affordable = [h for h in candidates if h["price_per_night"] * nights * rooms <= room_budget]
+    # 3 reviews wali 5.0 rating par bharosa nahi; kaafi reviews wale hotels ko pehle rakho
+    affordable = [h for h in affordable if h.get("reviews", 0) >= MIN_REVIEWS] or affordable
     if affordable:
         # Budget mein fit hone wala sabse achha rated hotel
         hotel = max(affordable, key=lambda h: (h["rating"], -h["price_per_night"]))
     else:
         hotel = min(candidates, key=lambda h: h["price_per_night"])
-        warnings.append("Budget mein koi hotel fit nahi hua, isliye sabse sasta option liya hai.")
+        warnings.append({"code": "no_hotel_fit"})
     hotel_cost = hotel["price_per_night"] * nights * rooms
 
     total = flight_cost + hotel_cost + daily_cost
     if total > budget:
-        warnings.append(
-            f"Estimated total ₹{total:,} aapke budget ₹{budget:,} se ₹{total - budget:,} zyada hai. "
-            "Dates, hotel type ya budget badalne ka sochiye."
-        )
+        warnings.append({"code": "over_budget", "total": total, "budget": budget, "over": total - budget})
 
     return {
         "outbound": out_f,
@@ -75,30 +80,43 @@ def select_options(prefs: dict, flights: dict, hotels: list[dict]) -> dict:
     }
 
 
-def format_summary(sel: dict) -> str:
+def warning_texts(sel: dict, language=None) -> list[str]:
+    """Warning codes ko user ki bhasha ke message mein badlo."""
+    return [t(w["code"], language, **{k: v for k, v in w.items() if k != "code"}) for w in sel["warnings"]]
+
+
+def format_summary(sel: dict, language=None) -> str:
+    """Plan ka text summary (CLI ke liye; web app cards dikhata hai)."""
+    L = lambda key, **kw: t(key, language, **kw)
     o, r, h, c = sel["outbound"], sel["return"], sel["hotel"], sel["costs"]
-    stops = lambda f: "non-stop" if f["stops"] == 0 else f"{f['stops']} stop"
+    stops = lambda f: L("nonstop") if f["stops"] == 0 else L("stops", n=f["stops"])
     lines = [
-        "### ✈️ Flights",
-        f"- **Jaana:** {o['airline']} {o['flight_no']}, {o['from']} → {o['to']}, "
-        f"{o['depart']} ({stops(o)}), ₹{o['price_per_person']:,}/person",
-        f"- **Wapsi:** {r['airline']} {r['flight_no']}, {r['from']} → {r['to']}, "
-        f"{r['depart']} ({stops(r)}), ₹{r['price_per_person']:,}/person",
+        f"### {L('s_flights')}",
+        f"- **{L('s_outbound')}:** {o['airline']} {o['flight_no']}, {o['from']} → {o['to']}, "
+        f"{o['depart']} ({stops(o)}), ₹{o['price_per_person']:,}/{L('per_person')}",
+        f"- **{L('s_return')}:** {r['airline']} {r['flight_no']}, {r['from']} → {r['to']}, "
+        f"{r['depart']} ({stops(r)}), ₹{r['price_per_person']:,}/{L('per_person')}",
         "",
-        "### 🏨 Hotel",
-        f"- **{h['name']}** ({h['tier']}, ⭐ {h['rating']}), {h['area']}, "
-        f"₹{h['price_per_night']:,}/night × {sel['nights']} nights × {sel['rooms']} room(s)"
-        + (", free cancellation" if h["free_cancellation"] else ""),
+        f"### {L('s_hotel')}",
+        f"- **{h['name']}** ({h['tier']}"
+        + (f", ⭐ {h['rating']}" if h.get("rating") else "") + ")"
+        + (f", {h['area']}" if h.get("area") else "")
+        + f", ₹{h['price_per_night']:,}/{L('per_night')} × {sel['nights']} {L('nights')} × {sel['rooms']} {L('rooms')}"
+        + (f" · [website]({h['link']})" if h.get("link") else ""),
         "",
-        "### 💰 Estimated kharcha",
-        "| Item | Amount |",
+        f"### {L('s_costs')}",
+        f"| {L('s_item')} | {L('s_amount')} |",
         "|---|---|",
-        f"| Flights ({sel['travelers']} person) | ₹{c['flights']:,} |",
-        f"| Hotel | ₹{c['hotel']:,} |",
-        f"| Khaana, local transport, tickets | ₹{c['food_local_transport_tickets']:,} |",
-        f"| **Total** | **₹{c['total']:,}** |",
-        f"| Aapka budget | ₹{c['budget']:,} |",
+        f"| {L('s_flights_row', travelers=sel['travelers'])} | ₹{c['flights']:,} |",
+        f"| {L('s_hotel_row')} | ₹{c['hotel']:,} |",
+        f"| {L('s_daily_row')} | ₹{c['food_local_transport_tickets']:,} |",
+        f"| **{L('s_total')}** | **₹{c['total']:,}** |",
+        f"| {L('s_budget')} | ₹{c['budget']:,} |",
     ]
-    for w in sel["warnings"]:
+    for w in warning_texts(sel, language):
         lines.append(f"\n⚠️ {w}")
+    for n in sel.get("data_notes", []):
+        lines.append(f"\nℹ️ {n}")
+    if sel.get("live_data"):
+        lines.append(f"\n✅ {L('live_data')}")
     return "\n".join(lines)
